@@ -93,7 +93,8 @@ function applyReadableFormatting(wb: ExcelJS.Workbook) {
         const a = cell.alignment ?? {};
         cell.alignment = { ...a, wrapText: true, vertical: a.vertical ?? "middle" };
       }
-      row.height = undefined;
+      // Row heights are intentionally left unset so Excel auto-fits each wrapped
+      // row on open (the templates never set an explicit height).
     }
   }
 }
