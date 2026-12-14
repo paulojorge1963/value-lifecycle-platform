@@ -76,6 +76,28 @@ function dvRange(ws: ExcelJS.Worksheet, col: string, from: number, to: number, n
 }
 function widths(ws: ExcelJS.Worksheet, ...w: number[]) { w.forEach((x, i) => { ws.getColumn(i + 1).width = x; }); }
 
+// Readability pass (applied to every template): wrap text + vertical-centre every
+// cell, and pre-style a data-entry band below the content so values typed into the
+// template — or written by a generator — wrap too. Row heights are left unset so
+// Excel auto-fits each wrapped row when the workbook is opened. Column widths stay
+// as each sheet's widths() call set them (narrow for codes/numbers, wide for prose).
+function applyReadableFormatting(wb: ExcelJS.Workbook) {
+  for (const ws of wb.worksheets) {
+    if (ws.name === "_Lists") continue;
+    const cols = Math.max(ws.columnCount, ws.actualColumnCount, 1);
+    const band = Math.max(ws.actualRowCount, ws.rowCount, 1) + 25;
+    for (let r = 1; r <= band; r++) {
+      const row = ws.getRow(r);
+      for (let c = 1; c <= cols; c++) {
+        const cell = row.getCell(c);
+        const a = cell.alignment ?? {};
+        cell.alignment = { ...a, wrapText: true, vertical: a.vertical ?? "middle" };
+      }
+      row.height = undefined;
+    }
+  }
+}
+
 // ── hidden _Lists sheet + named ranges ───────────────────────────────────────
 type ListDef = [string, string[]];
 function buildLists(wb: ExcelJS.Workbook, defs: ListDef[]) {
@@ -92,7 +114,7 @@ function buildLists(wb: ExcelJS.Workbook, defs: ListDef[]) {
 // ── Reference sheet (KPI catalogue + per-profile prompts) ────────────────────
 function buildReferenceVEVR(wb: ExcelJS.Workbook) {
   const ws = wb.addWorksheet("Reference");
-  widths(ws, 26, 40, 10, 18, 12, 16);
+  widths(ws, 26, 66, 10, 18, 12, 16);
   setTitle(ws, "", "Reference — KPI catalogue & profile prompts".replace(/^ · /, ""));
   ws.getCell("A1").value = "Reference — KPI catalogue & profile prompts";
   ws.getCell("A2").value = "Pick-list prompts from the app. Use these to fill the dropdowns and shape the conversation.";
@@ -159,7 +181,7 @@ const README_ROWS: [string, string][] = [
 // BMC AMI portfolio on the mainframe) — what each performs, how they use it, and
 // the value & gaps. Capture-only: the importer ignores this tab.
 function buildProductInventory(wb: ExcelJS.Workbook) {
-  const ws = wb.addWorksheet("Product inventory"); widths(ws, 26, 12, 22, 30, 28, 12, 28, 28);
+  const ws = wb.addWorksheet("Product inventory"); widths(ws, 26, 12, 62, 35, 28, 12, 28, 48);
   ws.getCell("A1").value = "Product / solution inventory";
   ws.getCell("A1").font = { name: FONT, bold: true, size: 15, color: { argb: TITLE } };
   ws.getCell("A2").value = "Which vendor products the customer runs, what each performs, how they use it, and the value & gaps. For a mainframe study, inventory the BMC AMI families (see the Reference tab).";
@@ -218,7 +240,7 @@ function buildVE(wb: ExcelJS.Workbook) {
   eng.forEach(([lab, dv], i) => { const r = 4 + i; label(ws, r, lab); input(ws, `B${r}`, { dv }); });
 
   // 2. Orientation
-  ws = wb.addWorksheet("2. Orientation"); widths(ws, 34, 28, 18, 28, 30);
+  ws = wb.addWorksheet("2. Orientation"); widths(ws, 34, 86, 18, 28, 30);
   setTitle(ws, "2", "Orientation", "Problem, scope, stakeholders, value hypothesis.");
   ["Problem statement (1–2 lines)", "Scope — IN", "Scope — OUT", "Target value outcome", "Value hypothesis (rough size & driver)"]
     .forEach((l, i) => { label(ws, 4 + i, l); input(ws, `B${4 + i}`); });
@@ -228,7 +250,7 @@ function buildVE(wb: ExcelJS.Workbook) {
   dvRange(ws, "C", 12, 22, "YesNo");
 
   // 3. Baseline
-  ws = wb.addWorksheet("3. Baseline"); widths(ws, 30, 14, 12, 22, 12, 26, 12);
+  ws = wb.addWorksheet("3. Baseline"); widths(ws, 46, 14, 12, 22, 12, 47, 12);
   setTitle(ws, "3", "Current-state baseline", "Information phase. Capture the number AND where it came from.");
   headerRow(ws, 4, ["Item / metric", "Current value", "Unit", "Source", "Period", "Assumption", "Confidence"]);
   exampleRow(ws, 5, ["Failed / rerun jobs", 120, "per month", "Control-M reports", "Q1 2026", "Steady-state monthly avg", "High"]);
@@ -237,7 +259,7 @@ function buildVE(wb: ExcelJS.Workbook) {
   buildProductInventory(wb);
 
   // 4. Functions
-  ws = wb.addWorksheet("4. Functions"); widths(ws, 22, 22, 14, 14, 14, 16, 34);
+  ws = wb.addWorksheet("4. Functions"); widths(ws, 22, 22, 14, 14, 14, 16, 70);
   setTitle(ws, "4", "Function analysis", "Verb + noun. Value index = worth ÷ cost (auto).");
   headerRow(ws, 4, ["Verb", "Noun", "Kind", "Cost", "Worth", "Value index (auto)", "Supports (why) →"]);
   exampleRow(ws, 5, ["Orchestrate", "workloads", "BASIC", 420000, 300000]);
@@ -245,14 +267,14 @@ function buildVE(wb: ExcelJS.Workbook) {
   dvRange(ws, "C", 5, 20, "FunctionKind");
 
   // 5. Alternatives
-  ws = wb.addWorksheet("5. Alternatives"); widths(ws, 34, 26, 30, 14, 14);
+  ws = wb.addWorksheet("5. Alternatives"); widths(ws, 34, 26, 72, 14, 14);
   setTitle(ws, "5", "Creative alternatives", "Ideas for the high-value functions. Shortlist the ones worth evaluating.");
   headerRow(ws, 4, ["Idea", "Linked function (verb+noun)", "Description", "Rough value", "Shortlisted?"]);
   exampleRow(ws, 5, ["Consolidate schedulers onto Control-M", "Orchestrate workloads", "Retire 3 legacy schedulers", 780000, "Yes"]);
   dvRange(ws, "E", 5, 20, "YesNo");
 
   // 6. Evaluation
-  ws = wb.addWorksheet("6. Evaluation"); widths(ws, 30, 14, 12, 12, 12, 12, 16);
+  ws = wb.addWorksheet("6. Evaluation"); widths(ws, 44, 14, 12, 12, 12, 12, 16);
   setTitle(ws, "6", "Evaluation matrix", "Weight the criteria (total 100%), score each alternative 1–5 (auto-weighted).");
   sub(ws, 4, "Criteria & weights"); headerRow(ws, 5, ["Criterion", "Weight %"]);
   [["Cost impact", 0.2], ["Performance", 0.2], ["Risk", 0.2], ["Feasibility", 0.2], ["Schedule", 0.2]]
@@ -266,14 +288,14 @@ function buildVE(wb: ExcelJS.Workbook) {
   dvRange(ws, "E", 15, 22, "Scale"); dvRange(ws, "F", 15, 22, "Scale");
 
   // 7. Recommendations
-  ws = wb.addWorksheet("7. Recommendations"); widths(ws, 34, 30, 26, 26, 12, 12, 14);
+  ws = wb.addWorksheet("7. Recommendations"); widths(ws, 34, 58, 46, 53, 12, 12, 14);
   setTitle(ws, "7", "Recommendations", "Developed recs. Status ACCEPTED is the guard for handover.");
   headerRow(ws, 4, ["Title", "Summary", "Technical detail", "Commercial detail", "Est. value", "Est. cost", "Status"]);
   exampleRow(ws, 5, ["Consolidate schedulers onto Control-M", "Retire 3 legacy schedulers; orchestrate on Control-M", "Migrate AutoSys+cron+legacy", "Removes licences + rerun effort", 780000, 60000, "ACCEPTED"]);
   dvRange(ws, "G", 5, 18, "RecommendationStatus");
 
   // 8. Business case
-  ws = wb.addWorksheet("8. Business case"); widths(ws, 34, 14, 16, 14, 12, 12, 18, 18, 16);
+  ws = wb.addWorksheet("8. Business case"); widths(ws, 48, 14, 16, 14, 12, 12, 18, 12, 16);
   setTitle(ws, "8", "Business case", "Cost/benefit line items → the app's business case. Finance below mirrors the app's engine (indicative).");
   sub(ws, 4, "Assumptions");
   label(ws, 5, "Currency"); input(ws, "B5", { dv: "Currencies" });
@@ -302,7 +324,7 @@ function buildVE(wb: ExcelJS.Workbook) {
   label(ws, 36, "IRR"); auto(ws, "B36", 'IFERROR(IRR(B33:G33),"n/a")');
 
   // 9. Handover pack
-  ws = wb.addWorksheet("9. Handover pack"); widths(ws, 30, 22, 12, 12, 12, 14, 20, 16);
+  ws = wb.addWorksheet("9. Handover pack"); widths(ws, 30, 22, 48, 12, 15, 14, 20, 37);
   setTitle(ws, "9", "Handover pack", "KPI definitions, baselines, success criteria, expected benefits handed to Value Realisation.");
   sub(ws, 4, "KPIs & baselines");
   headerRow(ws, 5, ["KPI (pick)", "KPI key (auto)", "Baseline", "Target", "Unit (auto)", "Frequency", "Data source", "Owner"]);
@@ -318,7 +340,7 @@ function buildVE(wb: ExcelJS.Workbook) {
   dvRange(ws, "A", 20, 27, "ArtifactType"); dvRange(ws, "E", 20, 27, "BenefitCategory");
 
   // 10. Risks
-  ws = wb.addWorksheet("10. Risks"); widths(ws, 40, 14, 12, 12, 34, 14);
+  ws = wb.addWorksheet("10. Risks"); widths(ws, 40, 14, 12, 12, 56, 14);
   setTitle(ws, "10", "Risk register", "Risks to the value case.");
   headerRow(ws, 4, ["Risk / description", "Likelihood (1–5)", "Impact (1–5)", "Score (auto)", "Mitigation", "Status"]);
   ws.getCell("A5").value = "Migration cutover disruption"; ws.getCell("A5").font = { name: FONT, italic: true, size: 10, color: { argb: EX } };
@@ -420,7 +442,7 @@ function buildVR(wb: ExcelJS.Workbook, opts: { vra?: boolean } = {}) {
   dvRange(ws, "B", 5, 17, "BenefitCategory");
 
   // 7. Risks & issues
-  ws = wb.addWorksheet("7. Risks & issues"); widths(ws, 40, 14, 12, 12, 34, 14);
+  ws = wb.addWorksheet("7. Risks & issues"); widths(ws, 40, 14, 12, 12, 56, 14);
   setTitle(ws, "7", "Risks & issues", "Risks to realizing value.");
   headerRow(ws, 4, ["Risk / issue", "Likelihood (1–5)", "Impact (1–5)", "Score (auto)", "Mitigation", "Status"]);
   ws.getCell("A5").value = "Adoption lag in ops team"; ws.getCell("A5").font = { name: FONT, italic: true, size: 10, color: { argb: EX } };
@@ -534,5 +556,6 @@ export function buildTemplate(kind: TemplateKind): ExcelJS.Workbook {
   else if (kind === "VR") buildVR(wb);
   else if (kind === "VRA") buildVR(wb, { vra: true });
   else buildCS(wb);
+  applyReadableFormatting(wb);
   return wb;
 }
